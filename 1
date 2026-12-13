@@ -1,0 +1,879 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Резиденция — Кофейня</title>
+    <script src="https://telegram.org/js/telegram-web-app.js"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Playfair+Display:wght@600;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #FAF6F0;
+            color: #2C221E;
+            -webkit-tap-highlight-color: transparent;
+        }
+        .font-serif-brand {
+            font-family: 'Playfair Display', serif;
+        }
+        .no-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+        .no-scrollbar {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+        .card-shadow {
+            box-shadow: 0 4px 20px rgba(44, 34, 30, 0.06);
+        }
+        @keyframes pulse-soft {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.6; }
+        }
+        .animate-pulse-soft {
+            animation: pulse-soft 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+        }
+    </style>
+</head>
+<body class="pb-28 select-none">
+
+    <!-- Header -->
+    <header class="sticky top-0 z-30 bg-[#FAF6F0]/90 backdrop-blur-md border-b border-[#E8DFD5] px-4 py-3 flex items-center justify-between">
+        <div>
+            <div class="flex items-center gap-2">
+                <span class="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse"></span>
+                <h1 class="font-serif-brand text-xl font-bold tracking-tight text-[#2C221E]">РЕЗИДЕНЦИЯ</h1>
+            </div>
+            <p id="userGreeting" class="text-xs text-[#7A6B63] mt-0.5">Загрузка профиля...</p>
+        </div>
+
+        <!-- Mode Switcher (Клиент / Бариста) -->
+        <div class="bg-[#EDE4D8] p-1 rounded-xl flex items-center text-xs font-medium relative">
+            <button id="btnModeClient" onclick="switchMode('client')" class="px-3 py-1.5 rounded-lg bg-[#2C221E] text-white transition-all shadow-sm">
+                Гость
+            </button>
+            <button id="btnModeBarista" onclick="switchMode('barista')" class="px-3 py-1.5 rounded-lg text-[#5C4D45] transition-all flex items-center gap-1.5">
+                Бариста
+                <span id="baristaBadge" class="hidden bg-amber-600 text-white text-[10px] font-bold px-1.5 py-0.2 rounded-full">0</span>
+            </button>
+        </div>
+    </header>
+
+    <!-- Toast Notification -->
+    <div id="toast" class="fixed top-16 left-4 right-4 z-50 transform -translate-y-24 opacity-0 transition-all duration-300 pointer-events-none">
+        <div class="bg-[#2C221E] text-[#FAF6F0] px-4 py-3 rounded-2xl shadow-xl flex items-center gap-3 border border-[#4A3B34]">
+            <span id="toastIcon" class="text-lg">☕</span>
+            <div class="flex-1 text-sm font-medium" id="toastText">Уведомление</div>
+        </div>
+    </div>
+
+    <!-- ==================== CLIENT VIEW ==================== -->
+    <main id="clientView" class="px-4 pt-4 space-y-5">
+
+        <!-- Active Order Status Banner -->
+        <div id="activeOrderBanner" class="hidden bg-gradient-to-r from-[#2C221E] to-[#46362F] text-white p-4 rounded-2xl shadow-lg">
+            <div class="flex justify-between items-start">
+                <div>
+                    <span class="text-[10px] uppercase tracking-wider bg-amber-500/20 text-amber-300 px-2 py-0.5 rounded-full font-semibold">Ваш текущий заказ</span>
+                    <h3 id="bannerOrderTitle" class="font-semibold text-base mt-1.5">Готовится бариста...</h3>
+                    <p id="bannerOrderItems" class="text-xs text-stone-300 mt-1 line-clamp-1"></p>
+                </div>
+                <span id="bannerOrderNumber" class="text-xs font-mono bg-white/10 px-2.5 py-1 rounded-lg">#001</span>
+            </div>
+            <div class="mt-3 pt-3 border-t border-white/10 flex items-center justify-between text-xs">
+                <span id="bannerOrderStatusText" class="text-amber-300 font-medium flex items-center gap-1.5">
+                    <span class="w-2 h-2 rounded-full bg-amber-400 animate-ping"></span>
+                    Передано на бар
+                </span>
+                <span id="bannerOrderTotal" class="font-bold">0 ₽</span>
+            </div>
+        </div>
+
+        <!-- Categories -->
+        <div class="flex gap-2 overflow-x-auto no-scrollbar pb-1" id="categoryTabs">
+            <button onclick="filterCategory('all')" data-cat="all" class="cat-btn active px-4 py-2 rounded-full text-xs font-semibold bg-[#2C221E] text-white whitespace-nowrap transition-all">
+                Все позиции
+            </button>
+            <button onclick="filterCategory('coffee')" data-cat="coffee" class="cat-btn px-4 py-2 rounded-full text-xs font-semibold bg-white text-[#5C4D45] border border-[#E8DFD5] whitespace-nowrap transition-all">
+                ☕ Кофе
+            </button>
+            <button onclick="filterCategory('noncoffee')" data-cat="noncoffee" class="cat-btn px-4 py-2 rounded-full text-xs font-semibold bg-white text-[#5C4D45] border border-[#E8DFD5] whitespace-nowrap transition-all">
+                🍵 Не кофе
+            </button>
+            <button onclick="filterCategory('dessert')" data-cat="dessert" class="cat-btn px-4 py-2 rounded-full text-xs font-semibold bg-white text-[#5C4D45] border border-[#E8DFD5] whitespace-nowrap transition-all">
+                🥐 Десерты
+            </button>
+        </div>
+
+        <!-- Menu Grid -->
+        <div id="menuGrid" class="grid grid-cols-2 gap-3.5">
+            <!-- Cards injected via JS -->
+        </div>
+    </main>
+
+    <!-- ==================== BARISTA VIEW ==================== -->
+    <main id="baristaView" class="hidden px-4 pt-4 space-y-5">
+
+        <!-- Barista Sub-tabs -->
+        <div class="grid grid-cols-2 gap-2 bg-[#EDE4D8] p-1 rounded-xl">
+            <button id="tabOrders" onclick="switchBaristaTab('orders')" class="py-2 rounded-lg text-xs font-semibold bg-white text-[#2C221E] shadow-sm transition-all">
+                Заказы гостей
+            </button>
+            <button id="tabManage" onclick="switchBaristaTab('manage')" class="py-2 rounded-lg text-xs font-semibold text-[#5C4D45] transition-all">
+                + Добавить в меню
+            </button>
+        </div>
+
+        <!-- Sub-view 1: Incoming Orders -->
+        <div id="baristaOrdersSection" class="space-y-3">
+            <div class="flex items-center justify-between">
+                <h2 class="text-sm font-bold text-[#2C221E]">Активные заказы</h2>
+                <button onclick="testSound()" class="text-xs text-amber-800 bg-amber-100 px-2.5 py-1 rounded-lg font-medium active:scale-95">
+                    🔔 Проверить звук
+                </button>
+            </div>
+            <div id="ordersList" class="space-y-3">
+                <!-- Orders injected via JS -->
+            </div>
+        </div>
+
+        <!-- Sub-view 2: Add & Manage Menu -->
+        <div id="baristaManageSection" class="hidden space-y-5">
+            <form id="addItemForm" onsubmit="handleAddMenuItem(event)" class="bg-white p-4 rounded-2xl card-shadow border border-[#E8DFD5] space-y-3.5">
+                <h3 class="font-bold text-sm text-[#2C221E]">Новая позиция в меню</h3>
+
+                <!-- Photo Upload -->
+                <div>
+                    <label class="block text-xs font-medium text-[#5C4D45] mb-1.5">Фотография напитка или десерта</label>
+                    <div class="flex items-center gap-3">
+                        <div id="photoPreviewBox" class="w-20 h-20 rounded-xl bg-[#FAF6F0] border-2 border-dashed border-[#D6C7B7] flex items-center justify-center overflow-hidden shrink-0">
+                            <span class="text-2xl text-[#A39286]">📷</span>
+                        </div>
+                        <div class="flex-1 space-y-2">
+                            <label class="block w-full text-center py-2 px-3 bg-[#EDE4D8] hover:bg-[#E2D5C5] text-[#2C221E] rounded-xl text-xs font-semibold cursor-pointer transition-colors">
+                                Выбрать фото с телефона
+                                <input type="file" id="itemPhotoFile" accept="image/*" onchange="previewUploadedPhoto(event)" class="hidden">
+                            </label>
+                            <input type="url" id="itemPhotoUrl" placeholder="Или вставьте ссылку на фото..." class="w-full px-3 py-1.5 text-xs bg-[#FAF6F0] border border-[#E8DFD5] rounded-lg focus:outline-none focus:border-[#2C221E]">
+                        </div>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-2 gap-2.5">
+                    <div>
+                        <label class="block text-xs font-medium text-[#5C4D45] mb-1">Название</label>
+                        <input type="text" id="itemName" required placeholder="Раф Солёная карамель" class="w-full px-3 py-2 text-xs bg-[#FAF6F0] border border-[#E8DFD5] rounded-xl focus:outline-none focus:border-[#2C221E]">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-medium text-[#5C4D45] mb-1">Цена (₽)</label>
+                        <input type="number" id="itemPrice" required min="1" placeholder="290" class="w-full px-3 py-2 text-xs bg-[#FAF6F0] border border-[#E8DFD5] rounded-xl focus:outline-none focus:border-[#2C221E]">
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-medium text-[#5C4D45] mb-1">Категория</label>
+                    <select id="itemCategory" class="w-full px-3 py-2 text-xs bg-[#FAF6F0] border border-[#E8DFD5] rounded-xl focus:outline-none focus:border-[#2C221E]">
+                        <option value="coffee">☕ Кофе (с выбором объёма и молока)</option>
+                        <option value="noncoffee">🍵 Не кофе (матча, какао, чай)</option>
+                        <option value="dessert">🥐 Десерт / Выпечка</option>
+                    </select>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-medium text-[#5C4D45] mb-1">Описание / состав</label>
+                    <textarea id="itemDesc" rows="2" placeholder="Двойной эспрессо, сливки, домашняя карамель с морской солью" class="w-full px-3 py-2 text-xs bg-[#FAF6F0] border border-[#E8DFD5] rounded-xl focus:outline-none focus:border-[#2C221E]"></textarea>
+                </div>
+
+                <button type="submit" class="w-full py-3 bg-[#2C221E] text-white rounded-xl text-xs font-semibold shadow-md active:scale-[0.98] transition-transform">
+                    Опубликовать в меню
+                </button>
+            </form>
+
+            <!-- Existing Menu List for Barista -->
+            <div class="space-y-2.5">
+                <h3 class="font-bold text-sm text-[#2C221E]">Управление позициями и стоп-лист</h3>
+                <div id="baristaMenuList" class="space-y-2">
+                    <!-- Injected via JS -->
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <!-- ==================== FLOATING CART BAR ==================== -->
+    <div id="floatingCartBar" class="fixed bottom-4 left-4 right-4 z-30 hidden">
+        <button onclick="openCartModal()" class="w-full bg-[#2C221E] text-white px-5 py-3.5 rounded-2xl shadow-xl flex items-center justify-between active:scale-[0.98] transition-transform">
+            <div class="flex items-center gap-3">
+                <span id="cartCountBadge" class="bg-amber-500 text-[#2C221E] font-bold text-xs w-6 h-6 rounded-full flex items-center justify-center">0</span>
+                <span class="text-sm font-semibold">Ваш заказ</span>
+            </div>
+            <span id="cartTotalBadge" class="text-sm font-bold">0 ₽ →</span>
+        </button>
+    </div>
+
+    <!-- ==================== ITEM CUSTOMIZATION MODAL ==================== -->
+    <div id="customizeModal" class="fixed inset-0 z-40 hidden bg-black/50 backdrop-blur-xs flex items-end justify-center">
+        <div class="bg-[#FAF6F0] w-full max-w-md rounded-t-3xl p-5 space-y-4 animate-slide-up max-h-[90vh] overflow-y-auto">
+            <div class="flex justify-between items-start gap-3">
+                <div class="flex gap-3 items-center">
+                    <img id="modalItemImg" src="" alt="" class="w-16 h-16 rounded-2xl object-cover bg-[#EDE4D8]">
+                    <div>
+                        <h3 id="modalItemName" class="font-bold text-base text-[#2C221E]">Название</h3>
+                        <p id="modalItemDesc" class="text-xs text-[#7A6B63] mt-0.5 line-clamp-2"></p>
+                    </div>
+                </div>
+                <button onclick="closeCustomizeModal()" class="w-8 h-8 rounded-full bg-[#EDE4D8] text-[#2C221E] flex items-center justify-center font-bold">✕</button>
+            </div>
+
+            <!-- Drink Options (hidden for desserts) -->
+            <div id="drinkOptionsBlock" class="space-y-3.5 pt-2 border-t border-[#E8DFD5]">
+                <div>
+                    <label class="block text-xs font-semibold text-[#5C4D45] mb-1.5">Объём</label>
+                    <div class="grid grid-cols-2 gap-2" id="sizeOptions">
+                        <button type="button" onclick="selectOption('size', '250 мл', 0, this)" class="opt-size active py-2 px-3 rounded-xl text-xs font-semibold border border-[#2C221E] bg-[#2C221E] text-white">250 мл</button>
+                        <button type="button" onclick="selectOption('size', '350 мл', 50, this)" class="opt-size py-2 px-3 rounded-xl text-xs font-semibold border border-[#E8DFD5] bg-white text-[#2C221E]">350 мл (+50 ₽)</button>
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-semibold text-[#5C4D45] mb-1.5">Молоко</label>
+                    <div class="grid grid-cols-2 gap-2" id="milkOptions">
+                        <button type="button" onclick="selectOption('milk', 'Классическое', 0, this)" class="opt-milk active py-2 px-3 rounded-xl text-xs font-semibold border border-[#2C221E] bg-[#2C221E] text-white">Классическое</button>
+                        <button type="button" onclick="selectOption('milk', 'Овсяное', 60, this)" class="opt-milk py-2 px-3 rounded-xl text-xs font-semibold border border-[#E8DFD5] bg-white text-[#2C221E]">Овсяное (+60 ₽)</button>
+                        <button type="button" onclick="selectOption('milk', 'Кокосовое', 60, this)" class="opt-milk py-2 px-3 rounded-xl text-xs font-semibold border border-[#E8DFD5] bg-white text-[#2C221E]">Кокосовое (+60 ₽)</button>
+                        <button type="button" onclick="selectOption('milk', 'Без молока', 0, this)" class="opt-milk py-2 px-3 rounded-xl text-xs font-semibold border border-[#E8DFD5] bg-white text-[#2C221E]">Без молока</button>
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-semibold text-[#5C4D45] mb-1.5">Сироп / пожелание</label>
+                    <div class="flex flex-wrap gap-1.5" id="syrupOptions">
+                        <button type="button" onclick="selectOption('syrup', 'Без сиропа', 0, this)" class="opt-syrup active py-1.5 px-3 rounded-lg text-xs font-medium border border-[#2C221E] bg-[#2C221E] text-white">Без сиропа</button>
+                        <button type="button" onclick="selectOption('syrup', 'Солёная карамель', 40, this)" class="opt-syrup py-1.5 px-3 rounded-lg text-xs font-medium border border-[#E8DFD5] bg-white text-[#2C221E]">Солёная карамель (+40 ₽)</button>
+                        <button type="button" onclick="selectOption('syrup', 'Ваниль', 40, this)" class="opt-syrup py-1.5 px-3 rounded-lg text-xs font-medium border border-[#E8DFD5] bg-white text-[#2C221E]">Ваниль (+40 ₽)</button>
+                        <button type="button" onclick="selectOption('syrup', 'Погорячее', 0, this)" class="opt-syrup py-1.5 px-3 rounded-lg text-xs font-medium border border-[#E8DFD5] bg-white text-[#2C221E]">Погорячее</button>
+                    </div>
+                </div>
+            </div>
+
+            <button onclick="confirmAddToCart()" class="w-full py-3.5 bg-[#2C221E] text-white rounded-2xl text-sm font-bold shadow-lg flex items-center justify-center gap-2 active:scale-[0.98] transition-transform">
+                <span>Добавить в заказ</span>
+                <span>•</span>
+                <span id="modalTotalPrice">0 ₽</span>
+            </button>
+        </div>
+    </div>
+
+    <!-- ==================== CART & CHECKOUT MODAL ==================== -->
+    <div id="cartModal" class="fixed inset-0 z-40 hidden bg-black/50 backdrop-blur-xs flex items-end justify-center">
+        <div class="bg-[#FAF6F0] w-full max-w-md rounded-t-3xl p-5 space-y-4 max-h-[90vh] overflow-y-auto">
+            <div class="flex justify-between items-center border-b border-[#E8DFD5] pb-3">
+                <h3 class="font-bold text-lg text-[#2C221E]">Ваш заказ</h3>
+                <button onclick="closeCartModal()" class="w-8 h-8 rounded-full bg-[#EDE4D8] text-[#2C221E] flex items-center justify-center font-bold">✕</button>
+            </div>
+
+            <div id="cartItemsList" class="space-y-3 max-h-60 overflow-y-auto">
+                <!-- Cart items injected via JS -->
+            </div>
+
+            <!-- Quick Tags & Comment -->
+            <div class="space-y-2 pt-2 border-t border-[#E8DFD5]">
+                <label class="block text-xs font-semibold text-[#5C4D45]">Комментарий для бариста</label>
+                <div class="flex gap-1.5 flex-wrap">
+                    <button type="button" onclick="appendComment('С собой')" class="px-2.5 py-1 rounded-lg bg-[#EDE4D8] text-xs font-medium text-[#2C221E]">🛍 С собой</button>
+                    <button type="button" onclick="appendComment('В зале')" class="px-2.5 py-1 rounded-lg bg-[#EDE4D8] text-xs font-medium text-[#2C221E]">🪑 В зале</button>
+                    <button type="button" onclick="appendComment('Буду через 10 мин')" class="px-2.5 py-1 rounded-lg bg-[#EDE4D8] text-xs font-medium text-[#2C221E]">⏱ Через 10 мин</button>
+                </div>
+                <input type="text" id="orderComment" placeholder="Например: крышку с питейником, корицу сверху..." class="w-full px-3 py-2 text-xs bg-white border border-[#E8DFD5] rounded-xl focus:outline-none focus:border-[#2C221E]">
+            </div>
+
+            <div class="pt-2">
+                <div class="flex justify-between items-center text-sm font-bold mb-3">
+                    <span>Итого к оплате на баре:</span>
+                    <span id="checkoutTotal" class="text-lg">0 ₽</span>
+                </div>
+                <button onclick="submitOrder()" class="w-full py-3.5 bg-emerald-700 hover:bg-emerald-800 text-white rounded-2xl text-sm font-bold shadow-lg active:scale-[0.98] transition-transform">
+                    Отправить заказ бариста
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // --- 1. TELEGRAM WEBAPP INIT ---
+        const tg = window.Telegram?.WebApp;
+        if (tg) {
+            tg.ready();
+            tg.expand();
+            tg.setHeaderColor('#FAF6F0');
+            tg.setBackgroundColor('#FAF6F0');
+        }
+
+        const tgUser = tg?.initDataUnsafe?.user || {
+            id: 10042,
+            first_name: 'Гость',
+            last_name: 'Резиденции',
+            username: 'coffee_lover'
+        };
+
+        const userDisplayName = `${tgUser.first_name}${tgUser.last_name ? ' ' + tgUser.last_name : ''}`;
+        const userHandle = tgUser.username ? `@${tgUser.username}` : `ID: ${tgUser.id}`;
+        document.getElementById('userGreeting').textContent = `${userDisplayName} (${userHandle})`;
+
+        function triggerHaptic(type = 'light') {
+            if (tg?.HapticFeedback) {
+                if (type === 'success') tg.HapticFeedback.notificationOccurred('success');
+                else tg.HapticFeedback.impactOccurred(type);
+            }
+        }
+
+        // --- 2. STATE & DEFAULT MENU ---
+        const defaultMenu = [
+            {
+                id: 'm1',
+                name: 'Капучино Классика',
+                category: 'coffee',
+                price: 220,
+                desc: 'Насыщенный эспрессо на зерне Бразилия Можиана с шелковистой молочной пеной.',
+                img: 'https://images.unsplash.com/photo-1572442388796-11668a67e53d?auto=format&fit=crop&w=500&q=80',
+                inStock: true
+            },
+            {
+                id: 'm2',
+                name: 'Раф Солёная Карамель',
+                category: 'coffee',
+                price: 290,
+                desc: 'Фирменный сливочный раф с домашней карамелью и хлопьями морской соли.',
+                img: 'https://images.unsplash.com/photo-1541167760496-1628856ab772?auto=format&fit=crop&w=500&q=80',
+                inStock: true
+            },
+            {
+                id: 'm3',
+                name: 'Айс Латте',
+                category: 'coffee',
+                price: 250,
+                desc: 'Охлаждённое молоко, кубики льда и двойной шот спешелти эспрессо.',
+                img: 'https://images.unsplash.com/photo-1517701550927-30cf4ba1dba5?auto=format&fit=crop&w=500&q=80',
+                inStock: true
+            },
+            {
+                id: 'm4',
+                name: 'Матча Латте Церемониал',
+                category: 'noncoffee',
+                price: 280,
+                desc: 'Японский зелёный чай Удзи, взбитый бамбуковым венчиком с нежным молоком.',
+                img: 'https://images.unsplash.com/photo-1536256263959-770b48d82b0a?auto=format&fit=crop&w=500&q=80',
+                inStock: true
+            },
+            {
+                id: 'm5',
+                name: 'Миндальный круассан',
+                category: 'dessert',
+                price: 240,
+                desc: 'Хрустящее слоёное тесто на сливочном масле с миндальным франжипаном.',
+                img: 'https://images.unsplash.com/photo-1555507036-ab1f4038808a?auto=format&fit=crop&w=500&q=80',
+                inStock: true
+            },
+            {
+                id: 'm6',
+                name: 'Чизкейк Сан-Себастьян',
+                category: 'dessert',
+                price: 310,
+                desc: 'Обожжённый баскский чизкейк с нежной кремовой серединкой.',
+                img: 'https://images.unsplash.com/photo-1533134242443-d4fd215305ad?auto=format&fit=crop&w=500&q=80',
+                inStock: true
+            }
+        ];
+
+        let menuItems = JSON.parse(localStorage.getItem('rez_menu')) || defaultMenu;
+        let orders = JSON.parse(localStorage.getItem('rez_orders')) || [];
+        let cart = [];
+        let currentCategory = 'all';
+        let uploadedBase64Photo = '';
+
+        // Customization modal state
+        let selectedItem = null;
+        let currentCustom = { size: '250 мл', sizePrice: 0, milk: 'Классическое', milkPrice: 0, syrup: 'Без сиропа', syrupPrice: 0 };
+
+        function saveState() {
+            localStorage.setItem('rez_menu', JSON.stringify(menuItems));
+            localStorage.setItem('rez_orders', JSON.stringify(orders));
+            updateBadges();
+        }
+
+        // --- 3. RENDER MENU (CLIENT) ---
+        function filterCategory(cat) {
+            currentCategory = cat;
+            triggerHaptic('light');
+            document.querySelectorAll('.cat-btn').forEach(btn => {
+                if (btn.dataset.cat === cat) {
+                    btn.className = 'cat-btn active px-4 py-2 rounded-full text-xs font-semibold bg-[#2C221E] text-white whitespace-nowrap transition-all';
+                } else {
+                    btn.className = 'cat-btn px-4 py-2 rounded-full text-xs font-semibold bg-white text-[#5C4D45] border border-[#E8DFD5] whitespace-nowrap transition-all';
+                }
+            });
+            renderMenu();
+        }
+
+        function renderMenu() {
+            const grid = document.getElementById('menuGrid');
+            const filtered = currentCategory === 'all'
+                ? menuItems
+                : menuItems.filter(i => i.category === currentCategory);
+
+            grid.innerHTML = filtered.map(item => `
+                <div onclick="${item.inStock ? `openCustomizeModal('${item.id}')` : ''}"
+                     class="bg-white rounded-2xl overflow-hidden card-shadow border border-[#E8DFD5] flex flex-col justify-between transition-transform ${item.inStock ? 'active:scale-[0.97] cursor-pointer' : 'opacity-60'}">
+                    <div>
+                        <div class="relative h-32 w-full bg-[#EDE4D8]">
+                            <img src="${item.img}" alt="${item.name}" class="w-full h-full object-cover" onerror="this.src='https://images.unsplash.com/photo-1509042239860-f550ce710b93?auto=format&fit=crop&w=500&q=80'">
+                            ${!item.inStock ? '<span class="absolute inset-0 bg-black/50 text-white text-xs font-bold flex items-center justify-center">В стоп-листе</span>' : ''}
+                        </div>
+                        <div class="p-3">
+                            <h3 class="font-bold text-xs text-[#2C221E] leading-snug line-clamp-2">${item.name}</h3>
+                            <p class="text-[11px] text-[#7A6B63] mt-1 line-clamp-2 leading-relaxed">${item.desc}</p>
+                        </div>
+                    </div>
+                    <div class="px-3 pb-3 pt-1 flex items-center justify-between">
+                        <span class="font-bold text-sm text-[#2C221E]">${item.price} ₽</span>
+                        ${item.inStock ? `<span class="w-7 h-7 rounded-full bg-[#EDE4D8] text-[#2C221E] flex items-center justify-center font-bold text-sm">+</span>` : ''}
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        // --- 4. CUSTOMIZATION & CART ---
+        function openCustomizeModal(id) {
+            selectedItem = menuItems.find(i => i.id === id);
+            if (!selectedItem) return;
+            triggerHaptic('light');
+
+            document.getElementById('modalItemImg').src = selectedItem.img;
+            document.getElementById('modalItemName').textContent = selectedItem.name;
+            document.getElementById('modalItemDesc').textContent = selectedItem.desc;
+
+            const isDessert = selectedItem.category === 'dessert';
+            document.getElementById('drinkOptionsBlock').style.display = isDessert ? 'none' : 'block';
+
+            // Reset options
+            currentCustom = { size: '250 мл', sizePrice: 0, milk: 'Классическое', milkPrice: 0, syrup: 'Без сиропа', syrupPrice: 0 };
+            resetOptionButtons('opt-size', 0);
+            resetOptionButtons('opt-milk', 0);
+            resetOptionButtons('opt-syrup', 0);
+
+            updateModalPrice();
+            document.getElementById('customizeModal').classList.remove('hidden');
+        }
+
+        function resetOptionButtons(className, activeIndex) {
+            const btns = document.querySelectorAll('.' + className);
+            btns.forEach((b, idx) => {
+                if (idx === activeIndex) {
+                    b.classList.add('bg-[#2C221E]', 'text-white', 'border-[#2C221E]');
+                    b.classList.remove('bg-white', 'text-[#2C221E]', 'border-[#E8DFD5]');
+                } else {
+                    b.classList.remove('bg-[#2C221E]', 'text-white', 'border-[#2C221E]');
+                    b.classList.add('bg-white', 'text-[#2C221E]', 'border-[#E8DFD5]');
+                }
+            });
+        }
+
+        function selectOption(type, label, extraPrice, btnEl) {
+            triggerHaptic('light');
+            if (type === 'size') { currentCustom.size = label; currentCustom.sizePrice = extraPrice; }
+            if (type === 'milk') { currentCustom.milk = label; currentCustom.milkPrice = extraPrice; }
+            if (type === 'syrup') { currentCustom.syrup = label; currentCustom.syrupPrice = extraPrice; }
+
+            const groupClass = type === 'size' ? 'opt-size' : (type === 'milk' ? 'opt-milk' : 'opt-syrup');
+            document.querySelectorAll('.' + groupClass).forEach(b => {
+                b.classList.remove('bg-[#2C221E]', 'text-white', 'border-[#2C221E]');
+                b.classList.add('bg-white', 'text-[#2C221E]', 'border-[#E8DFD5]');
+            });
+            btnEl.classList.add('bg-[#2C221E]', 'text-white', 'border-[#2C221E]');
+            btnEl.classList.remove('bg-white', 'text-[#2C221E]', 'border-[#E8DFD5]');
+
+            updateModalPrice();
+        }
+
+        function updateModalPrice() {
+            const extra = selectedItem.category === 'dessert' ? 0 : (currentCustom.sizePrice + currentCustom.milkPrice + currentCustom.syrupPrice);
+            document.getElementById('modalTotalPrice').textContent = `${selectedItem.price + extra} ₽`;
+        }
+
+        function closeCustomizeModal() {
+            document.getElementById('customizeModal').classList.add('hidden');
+        }
+
+        function confirmAddToCart() {
+            const isDessert = selectedItem.category === 'dessert';
+            const extra = isDessert ? 0 : (currentCustom.sizePrice + currentCustom.milkPrice + currentCustom.syrupPrice);
+            const details = isDessert ? 'Десерт' : `${currentCustom.size}, ${currentCustom.milk}${currentCustom.syrup !== 'Без сиропа' ? ', ' + currentCustom.syrup : ''}`;
+
+            cart.push({
+                cartId: Date.now(),
+                name: selectedItem.name,
+                details: details,
+                price: selectedItem.price + extra
+            });
+
+            closeCustomizeModal();
+            triggerHaptic('medium');
+            showToast(`Добавлено: ${selectedItem.name}`, '☕');
+            updateCartBar();
+        }
+
+        function updateCartBar() {
+            const bar = document.getElementById('floatingCartBar');
+            if (cart.length === 0) {
+                bar.classList.add('hidden');
+                return;
+            }
+            const total = cart.reduce((sum, i) => sum + i.price, 0);
+            document.getElementById('cartCountBadge').textContent = cart.length;
+            document.getElementById('cartTotalBadge').textContent = `${total} ₽ →`;
+            bar.classList.remove('hidden');
+        }
+
+        function openCartModal() {
+            triggerHaptic('light');
+            renderCartItems();
+            document.getElementById('cartModal').classList.remove('hidden');
+        }
+
+        function closeCartModal() {
+            document.getElementById('cartModal').classList.add('hidden');
+        }
+
+        function renderCartItems() {
+            const list = document.getElementById('cartItemsList');
+            if (cart.length === 0) {
+                closeCartModal();
+                return;
+            }
+            list.innerHTML = cart.map((item, idx) => `
+                <div class="flex items-center justify-between bg-white p-3 rounded-xl border border-[#E8DFD5]">
+                    <div>
+                        <h4 class="font-bold text-xs text-[#2C221E]">${item.name}</h4>
+                        <p class="text-[11px] text-[#7A6B63]">${item.details}</p>
+                    </div>
+                    <div class="flex items-center gap-3">
+                        <span class="font-bold text-xs">${item.price} ₽</span>
+                        <button onclick="removeFromCart(${idx})" class="w-6 h-6 rounded-lg bg-red-50 text-red-600 text-xs font-bold">✕</button>
+                    </div>
+                </div>
+            `).join('');
+            const total = cart.reduce((sum, i) => sum + i.price, 0);
+            document.getElementById('checkoutTotal').textContent = `${total} ₽`;
+        }
+
+        function removeFromCart(idx) {
+            cart.splice(idx, 1);
+            updateCartBar();
+            renderCartItems();
+        }
+
+        function appendComment(text) {
+            const input = document.getElementById('orderComment');
+            input.value = input.value ? `${input.value}, ${text}` : text;
+        }
+
+        // --- 5. SUBMIT ORDER & BARISTA NOTIFICATION ---
+        function submitOrder() {
+            if (cart.length === 0) return;
+
+            const orderNum = String(orders.length + 101);
+            const total = cart.reduce((sum, i) => sum + i.price, 0);
+            const comment = document.getElementById('orderComment').value.trim();
+
+            const newOrder = {
+                id: orderNum,
+                customerName: userDisplayName,
+                customerHandle: userHandle,
+                items: [...cart],
+                comment: comment,
+                total: total,
+                status: 'new', // new -> cooking -> ready -> completed
+                time: new Date().toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })
+            };
+
+            orders.unshift(newOrder);
+            cart = [];
+            document.getElementById('orderComment').value = '';
+
+            saveState();
+            updateCartBar();
+            closeCartModal();
+            updateActiveOrderBanner();
+            renderBaristaOrders();
+
+            triggerHaptic('success');
+            playNotificationSound();
+            showToast(`Заказ #${orderNum} отправлен бариста!`, '🔔');
+        }
+
+        function updateActiveOrderBanner() {
+            const myActive = orders.find(o => o.status !== 'completed');
+            const banner = document.getElementById('activeOrderBanner');
+            if (!myActive) {
+                banner.classList.add('hidden');
+                return;
+            }
+            banner.classList.remove('hidden');
+            document.getElementById('bannerOrderNumber').textContent = `#${myActive.id}`;
+            document.getElementById('bannerOrderItems').textContent = myActive.items.map(i => `${i.name} (${i.details})`).join(', ');
+            document.getElementById('bannerOrderTotal').textContent = `${myActive.total} ₽`;
+
+            const statusMap = {
+                'new': { title: 'Ожидает подтверждения', text: 'Передано на бар бариста' },
+                'cooking': { title: 'Бариста готовит ваш кофе', text: 'В процессе приготовления ☕' },
+                'ready': { title: 'Заказ готов! Забирайте', text: 'Ждёт вас на стойке выдачи ✨' }
+            };
+            const st = statusMap[myActive.status] || statusMap['new'];
+            document.getElementById('bannerOrderTitle').textContent = st.title;
+            document.getElementById('bannerOrderStatusText').innerHTML = `<span class="w-2 h-2 rounded-full bg-amber-400 animate-ping"></span> ${st.text}`;
+        }
+
+        // --- 6. BARISTA PANEL LOGIC ---
+        function switchMode(mode) {
+            triggerHaptic('light');
+            const isClient = mode === 'client';
+            document.getElementById('clientView').classList.toggle('hidden', !isClient);
+            document.getElementById('baristaView').classList.toggle('hidden', isClient);
+
+            document.getElementById('btnModeClient').className = isClient
+                ? 'px-3 py-1.5 rounded-lg bg-[#2C221E] text-white transition-all shadow-sm'
+                : 'px-3 py-1.5 rounded-lg text-[#5C4D45] transition-all';
+
+            document.getElementById('btnModeBarista').className = !isClient
+                ? 'px-3 py-1.5 rounded-lg bg-[#2C221E] text-white transition-all shadow-sm flex items-center gap-1.5'
+                : 'px-3 py-1.5 rounded-lg text-[#5C4D45] transition-all flex items-center gap-1.5';
+
+            if (!isClient) {
+                document.getElementById('floatingCartBar').classList.add('hidden');
+                renderBaristaOrders();
+                renderBaristaMenuList();
+            } else {
+                updateCartBar();
+                updateActiveOrderBanner();
+            }
+        }
+
+        function switchBaristaTab(tab) {
+            const isOrders = tab === 'orders';
+            document.getElementById('baristaOrdersSection').classList.toggle('hidden', !isOrders);
+            document.getElementById('baristaManageSection').classList.toggle('hidden', isOrders);
+
+            document.getElementById('tabOrders').className = isOrders
+                ? 'py-2 rounded-lg text-xs font-semibold bg-white text-[#2C221E] shadow-sm transition-all'
+                : 'py-2 rounded-lg text-xs font-semibold text-[#5C4D45] transition-all';
+
+            document.getElementById('tabManage').className = !isOrders
+                ? 'py-2 rounded-lg text-xs font-semibold bg-white text-[#2C221E] shadow-sm transition-all'
+                : 'py-2 rounded-lg text-xs font-semibold text-[#5C4D45] transition-all';
+        }
+
+        function renderBaristaOrders() {
+            const container = document.getElementById('ordersList');
+            const activeOrders = orders.filter(o => o.status !== 'completed');
+
+            if (activeOrders.length === 0) {
+                container.innerHTML = `
+                    <div class="bg-white p-8 rounded-2xl text-center border border-[#E8DFD5]">
+                        <span class="text-3xl">☕</span>
+                        <p class="text-sm font-semibold text-[#2C221E] mt-2">Активных заказов пока нет</p>
+                        <p class="text-xs text-[#7A6B63] mt-1">Оформите тестовый заказ в режиме «Гость», чтобы увидеть уведомление здесь.</p>
+                    </div>
+                `;
+                return;
+            }
+
+            container.innerHTML = activeOrders.map(order => {
+                let actionBtn = '';
+                let badge = '';
+                if (order.status === 'new') {
+                    badge = '<span class="px-2 py-0.5 rounded-md bg-amber-100 text-amber-800 text-[10px] font-bold">НОВЫЙ ЗАКАЗ</span>';
+                    actionBtn = `<button onclick="advanceOrderStatus('${order.id}', 'cooking')" class="w-full py-2.5 bg-[#2C221E] text-white rounded-xl text-xs font-semibold">Принять в работу</button>`;
+                } else if (order.status === 'cooking') {
+                    badge = '<span class="px-2 py-0.5 rounded-md bg-blue-100 text-blue-800 text-[10px] font-bold">ГОТОВИТСЯ</span>';
+                    actionBtn = `<button onclick="advanceOrderStatus('${order.id}', 'ready')" class="w-full py-2.5 bg-emerald-700 text-white rounded-xl text-xs font-semibold">Готов к выдаче</button>`;
+                } else if (order.status === 'ready') {
+                    badge = '<span class="px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-800 text-[10px] font-bold">ЖДЁТ ГОСТЯ</span>';
+                    actionBtn = `<button onclick="advanceOrderStatus('${order.id}', 'completed')" class="w-full py-2.5 bg-stone-200 text-[#2C221E] rounded-xl text-xs font-semibold">Заказ выдан ✓</button>`;
+                }
+
+                return `
+                    <div class="bg-white p-4 rounded-2xl card-shadow border-l-4 ${order.status === 'new' ? 'border-amber-500' : 'border-emerald-600'} space-y-3">
+                        <div class="flex justify-between items-start">
+                            <div>
+                                <div class="flex items-center gap-2">
+                                    <span class="font-bold text-sm text-[#2C221E]">Заказ #${order.id}</span>
+                                    ${badge}
+                                </div>
+                                <p class="text-xs font-medium text-[#5C4D45] mt-1">👤 ${order.customerName} <span class="text-[#8C7A6B]">(${order.customerHandle})</span></p>
+                            </div>
+                            <span class="text-xs text-[#8C7A6B] font-mono">${order.time}</span>
+                        </div>
+
+                        <div class="bg-[#FAF6F0] p-2.5 rounded-xl space-y-1.5">
+                            ${order.items.map(i => `
+                                <div class="flex justify-between text-xs">
+                                    <div>
+                                        <span class="font-semibold text-[#2C221E]">${i.name}</span>
+                                        <span class="text-[#7A6B63] block text-[11px]">${i.details}</span>
+                                    </div>
+                                    <span class="font-semibold">${i.price} ₽</span>
+                                </div>
+                            `).join('')}
+                        </div>
+
+                        ${order.comment ? `<div class="text-xs bg-amber-50 text-amber-900 px-3 py-1.5 rounded-lg border border-amber-200">💬 ${order.comment}</div>` : ''}
+
+                        <div class="flex items-center justify-between pt-1">
+                            <span class="text-xs text-[#7A6B63]">Сумма: <strong class="text-[#2C221E] text-sm">${order.total} ₽</strong></span>
+                        </div>
+                        ${actionBtn}
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function advanceOrderStatus(orderId, nextStatus) {
+            const ord = orders.find(o => o.id === orderId);
+            if (!ord) return;
+            ord.status = nextStatus;
+            saveState();
+            renderBaristaOrders();
+            updateActiveOrderBanner();
+            triggerHaptic('medium');
+        }
+
+        // --- 7. PHOTO UPLOAD & ADD ITEM ---
+        function previewUploadedPhoto(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                uploadedBase64Photo = e.target.result;
+                document.getElementById('photoPreviewBox').innerHTML = `<img src="${uploadedBase64Photo}" class="w-full h-full object-cover">`;
+            };
+            reader.readAsDataURL(file);
+        }
+
+        function handleAddMenuItem(e) {
+            e.preventDefault();
+            const name = document.getElementById('itemName').value.trim();
+            const price = parseInt(document.getElementById('itemPrice').value, 10);
+            const category = document.getElementById('itemCategory').value;
+            const desc = document.getElementById('itemDesc').value.trim() || 'Фирменная позиция кофейни Резиденция';
+            const urlInput = document.getElementById('itemPhotoUrl').value.trim();
+
+            const finalImg = uploadedBase64Photo || urlInput || 'https://images.unsplash.com/photo-1495474472287-4d71bcdd2085?auto=format&fit=crop&w=500&q=80';
+
+            menuItems.unshift({
+                id: 'm' + Date.now(),
+                name,
+                category,
+                price,
+                desc,
+                img: finalImg,
+                inStock: true
+            });
+
+            saveState();
+            renderMenu();
+            renderBaristaMenuList();
+
+            // Reset form
+            e.target.reset();
+            uploadedBase64Photo = '';
+            document.getElementById('photoPreviewBox').innerHTML = '<span class="text-2xl text-[#A39286]">📷</span>';
+
+            triggerHaptic('success');
+            showToast(`Позиция «${name}» добавлена в меню!`, '✨');
+        }
+
+        function renderBaristaMenuList() {
+            const list = document.getElementById('baristaMenuList');
+            list.innerHTML = menuItems.map(item => `
+                <div class="bg-white p-3 rounded-xl border border-[#E8DFD5] flex items-center justify-between gap-3">
+                    <div class="flex items-center gap-2.5 min-w-0">
+                        <img src="${item.img}" class="w-11 h-11 rounded-lg object-cover shrink-0 bg-[#EDE4D8]">
+                        <div class="truncate">
+                            <h4 class="font-bold text-xs text-[#2C221E] truncate">${item.name}</h4>
+                            <p class="text-[11px] text-[#7A6B63]">${item.price} ₽ • ${item.inStock ? 'В наличии' : 'Стоп-лист'}</p>
+                        </div>
+                    </div>
+                    <div class="flex items-center gap-1.5 shrink-0">
+                        <button onclick="toggleStock('${item.id}')" class="px-2.5 py-1.5 rounded-lg text-[11px] font-semibold ${item.inStock ? 'bg-amber-100 text-amber-900' : 'bg-emerald-100 text-emerald-900'}">
+                            ${item.inStock ? 'В стоп' : 'Вернуть'}
+                        </button>
+                        <button onclick="deleteMenuItem('${item.id}')" class="w-7 h-7 rounded-lg bg-red-50 text-red-600 text-xs font-bold">✕</button>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        function toggleStock(id) {
+            const item = menuItems.find(i => i.id === id);
+            if (!item) return;
+            item.inStock = !item.inStock;
+            saveState();
+            renderMenu();
+            renderBaristaMenuList();
+            triggerHaptic('light');
+        }
+
+        function deleteMenuItem(id) {
+            menuItems = menuItems.filter(i => i.id !== id);
+            saveState();
+            renderMenu();
+            renderBaristaMenuList();
+            triggerHaptic('medium');
+        }
+
+        // --- 8. SOUND & TOAST ---
+        function playNotificationSound() {
+            try {
+                if (typeof Tone !== 'undefined') {
+                    Tone.start();
+                    const synth = new Tone.Synth().toDestination();
+                    synth.triggerAttackRelease("E5", "8n");
+                    setTimeout(() => synth.triggerAttackRelease("G5", "8n"), 150);
+                }
+            } catch (e) {}
+        }
+
+        function testSound() {
+            playNotificationSound();
+            showToast('Звуковой сигнал бариста работает', '🔔');
+        }
+
+        function showToast(text, icon = '☕') {
+            const toast = document.getElementById('toast');
+            document.getElementById('toastText').textContent = text;
+            document.getElementById('toastIcon').textContent = icon;
+            toast.classList.remove('-translate-y-24', 'opacity-0');
+            setTimeout(() => {
+                toast.classList.add('-translate-y-24', 'opacity-0');
+            }, 3000);
+        }
+
+        function updateBadges() {
+            const activeCount = orders.filter(o => o.status !== 'completed').length;
+            const badge = document.getElementById('baristaBadge');
+            if (activeCount > 0) {
+                badge.textContent = activeCount;
+                badge.classList.remove('hidden');
+            } else {
+                badge.classList.add('hidden');
+            }
+        }
+
+        // Initial render
+        renderMenu();
+        updateBadges();
+        updateActiveOrderBanner();
+    </script>
+</body>
+</html>
